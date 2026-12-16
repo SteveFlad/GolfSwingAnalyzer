@@ -93,7 +93,7 @@ async def test_connection():
             devices.append((address, name, rssi, looks_like_target))
 
     if not devices:
-        print("✗ No BLE devices found at all")
+        print("[NO] No BLE devices found at all")
         return False
 
     devices.sort(key=lambda row: (row[3], row[2] if isinstance(row[2], int) else -999), reverse=True)
@@ -112,16 +112,16 @@ async def test_connection():
         try:
             ok, reason, discovered_services = await _probe_device(addr, timeout=8.0)
             if ok:
-                print("  ✓ Connected and validated expected GATT UUIDs")
-                print(f"  ✓ Target address: {addr}")
+                print("  [OK] Connected and validated expected GATT UUIDs")
+                print(f"  [OK] Target address: {addr}")
                 return True
-            print(f"  ✗ Not target device: {reason}")
+            print(f"  [NO] Not target device: {reason}")
             if discovered_services:
                 print(f"    Services seen: {len(discovered_services)}")
         except Exception as e:
-            print(f"  ✗ Probe failed: {e}")
+            print(f"  [NO] Probe failed: {e}")
 
-    print("\n✗ Could not find expected GolfSwingAnalyzer GATT service on scanned devices")
+    print("\n[NO] Could not find expected GolfSwingAnalyzer GATT service on scanned devices")
     print("  This does not prove hardware failure; it indicates discoverability or firmware advertising mismatch.")
     return False
 

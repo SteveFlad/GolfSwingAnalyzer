@@ -27,8 +27,30 @@ NimBLECharacteristic* pCharacteristic = nullptr;
 NimBLEAdvertising* pAdvertising = nullptr;
 bool deviceConnected = false;
 bool oldDeviceConnected = false;
+bool calibrationMode = false;
 unsigned long lastAdvWatchdogMs = 0;
 unsigned long lastBleHeartbeatMs = 0;
+
+void setCalibrationMode(bool enabled) {
+  calibrationMode = enabled;
+  Serial.print("Calibration mode ");
+  Serial.println(enabled ? "enabled" : "disabled");
+}
+
+class CalibrationCharacteristicCallbacks : public NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic* characteristic, NimBLEConnInfo& connInfo) override {
+    NimBLEAttValue value = characteristic->getValue();
+    std::string command(value.c_str(), value.size());
+
+    if (command.find("CAL_START") != std::string::npos) {
+      setCalibrationMode(true);
+    } else if (command.find("CAL_STOP") != std::string::npos) {
+      setCalibrationMode(false);
+    }
+  }
+};
+
+static CalibrationCharacteristicCallbacks calibrationCallbacks;
 
 bool startAdvertisingWithRetry(const char* context, int attempts = 30, int delayMs = 200) {
   if (!pAdvertising) {
@@ -199,8 +221,10 @@ void setup() {
   pCharacteristic = pService->createCharacteristic(
                       CHARACTERISTIC_UUID,
                       NIMBLE_PROPERTY::READ |
+                      NIMBLE_PROPERTY::WRITE |
                       NIMBLE_PROPERTY::NOTIFY
                     );
+  pCharacteristic->setCallbacks(&calibrationCallbacks);
   
   // Start advertising with optimized connection parameters
   pAdvertising = NimBLEDevice::getAdvertising();
@@ -326,6 +350,16 @@ void setup() {
 void loop() {
   sensors_event_t accel, gyro, mag, temp;
 
+  while (Serial.available() > 0) {
+    String command = Serial.readStringUntil('\n');
+    command.trim();
+    if (command == "CAL_START") {
+      setCalibrationMode(true);
+    } else if (command == "CAL_STOP") {
+      setCalibrationMode(false);
+    }
+  }
+
   // Poll connection count from NimBLE server for robust state tracking.
   deviceConnected = pServer && (pServer->getConnectedCount() > 0);
 
@@ -415,6 +449,23 @@ void loop() {
     Serial.println(gz, 2);
   }
   
+  // Calibration mode streams raw accelerometer and gyroscope samples.
+  if (calibrationMode) {
+    char rawBuffer[160];
+    snprintf(rawBuffer, sizeof(rawBuffer),
+             "RAW AX:%.4f AY:%.4f AZ:%.4f GX:%.4f GY:%.4f GZ:%.4f",
+             ax, ay, az, gx, gy, gz);
+
+    Serial.println(rawBuffer);
+
+    if (deviceConnected && sampleCount % 2 == 0) {
+      pCharacteristic->setValue(rawBuffer);
+      pCharacteristic->notify();
+      delay(2);
+    }
+    return;
+  }
+
   // Update quaternion using Madgwick filter
   if (dt > 0.001f && dt < 1.0f) {  // Valid time delta
     MadgwickQuaternionUpdate(ax, ay, az, gx, gy, gz, dt);

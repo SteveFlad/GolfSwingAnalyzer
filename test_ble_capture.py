@@ -618,15 +618,15 @@ async def main():
                     f"Q2={data['q2']:.6f} Q3={data['q3']:.6f}"
                 )
 
-    def on_disconnect():
-        print("Connection lost!")
+    def on_disconnect(reason):
+        print(f"Connection lost: {reason}")
 
     capture = BLECapture(selected.address, on_data, on_disconnect)
     capture.data_timeout = 12.0
     try:
         capture.start()
         try:
-            await capture._connect_and_read()
+            await asyncio.sleep(20.0)
         except asyncio.TimeoutError:
             print("[BLE DIAG] outer timeout reached; the BLE session was closed cleanly instead of crashing.")
         except Exception as exc:
